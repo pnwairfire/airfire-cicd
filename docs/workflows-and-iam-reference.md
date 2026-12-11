@@ -1,6 +1,6 @@
 ---
 title: "Reusable Workflows, Caller Archetypes & IAM Trust Reference"
-description: "Input parameters for all four reusable @v1 workflows, caller archetype mappings, IAM OIDC trust policy JSON templates, and pnwairfire repo IDs."
+description: "Input parameters for all four reusable @v1.6.0 workflows, caller archetype mappings, IAM OIDC trust policy JSON templates, and pnwairfire repo IDs."
 tags:
   - cicd
   - reference
@@ -9,15 +9,15 @@ tags:
 
 # Reusable Workflows, Caller Archetypes & IAM Trust Reference
 
-Parameter reference for the four `workflow_call` templates in `pnwairfire/airfire-cicd@v1`, standard repository caller archetypes in `examples/`, and AWS IAM OIDC trust policies across UW (`545607068190`) and EPA (`339712853872`).
+Parameter reference for the four `workflow_call` templates in `pnwairfire/airfire-cicd` (pinned via immutable SemVer tags such as `@v1.6.0`), standard repository caller archetypes in `examples/`, and AWS IAM OIDC trust policies across UW (`545607068190`) and EPA (`339712853872`).
 
-## 1. Reusable Workflows (`@v1`)
+## 1. Reusable Workflows (`@v1.6.0`)
 
 All four workflows accept `runs-on` (`"ubuntu-latest"` by default for public repositories; pass `"codebuild-uw"` or `"codebuild-epa"` on private repositories to route jobs to the ephemeral AWS CodeBuild runner fleet defined in [ADR-CICD-0001](./explanation/adr/ADR-CICD-0001-org-level-aws-codebuild-github-actions-runner.md)).
 
-### `reusable-docs.yml@v1`
+### `reusable-docs.yml@v1.6.0`
 
-Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1`
+Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1.6.0`
 
 | Input | Type | Default | Behavior |
 | :--- | :--- | :--- | :--- |
@@ -26,9 +26,9 @@ Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1`
 | `run_markdownlint` | `boolean` | `true` | Runs `npx --yes markdownlint-cli2 "${docs_path}/**/*.md"`. |
 | `runs-on` | `string` | `"ubuntu-latest"` | Runner label (`"ubuntu-latest"`, `"codebuild-uw"`, or `"codebuild-epa"`). |
 
-### `reusable-python.yml@v1`
+### `reusable-python.yml@v1.6.0`
 
-Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1`
+Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1.6.0`
 
 | Input | Type | Default | Behavior |
 | :--- | :--- | :--- | :--- |
@@ -41,9 +41,9 @@ Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1`
 | `working-directory` | `string` | `"."` | Subdirectory containing `pyproject.toml` or `requirements.txt`. |
 | `runs-on` | `string` | `"ubuntu-latest"` | Runner label (`"ubuntu-latest"`, `"codebuild-uw"`, or `"codebuild-epa"`). |
 
-### `reusable-node.yml@v1`
+### `reusable-node.yml@v1.6.0`
 
-Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-node.yml@v1`
+Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-node.yml@v1.6.0`
 
 | Input | Type | Default | Behavior |
 | :--- | :--- | :--- | :--- |
@@ -55,9 +55,9 @@ Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-node.yml@v1`
 | `working-directory` | `string` | `"."` | Subdirectory containing `package.json`. |
 | `runs-on` | `string` | `"ubuntu-latest"` | Runner label (`"ubuntu-latest"`, `"codebuild-uw"`, or `"codebuild-epa"`). |
 
-### `reusable-terraform.yml@v1`
+### `reusable-terraform.yml@v1.6.0`
 
-Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-terraform.yml@v1`
+Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-terraform.yml@v1.6.0`
 
 | Input | Type | Default | Behavior |
 | :--- | :--- | :--- | :--- |
@@ -70,7 +70,7 @@ Caller URI: `pnwairfire/airfire-cicd/.github/workflows/reusable-terraform.yml@v1
 
 ## 2. Consumer Caller Archetypes (`examples/`)
 
-| Archetype | Repository Signals | Example Repositories | Caller Template | Called `@v1` Workflows |
+| Archetype | Repository Signals | Example Repositories | Caller Template | Called Workflows |
 | :--- | :--- | :--- | :--- | :--- |
 | **Python Service / ETL** | `pyproject.toml`, `uv.lock`, `src/`, `tests/` | `prefect-af-managed`, `airfire-observability` | [consumer-python-ci.yml](../examples/consumer-python-ci.yml) | `reusable-docs.yml`, `reusable-python.yml` |
 | **Node.js Web App / SPA** | `package.json`, `package-lock.json`, `src/` | `fasm-v4`, `smoke-airnow-gov`, `outlook-viewer-v2`, `fasm-shared` | [consumer-node-ci.yml](../examples/consumer-node-ci.yml) | `reusable-docs.yml`, `reusable-node.yml` |

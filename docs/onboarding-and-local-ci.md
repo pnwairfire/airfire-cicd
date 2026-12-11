@@ -1,6 +1,6 @@
 ---
 title: "Onboarding Repositories, Local CI & Workflow Releases"
-description: "Install and run run-local-ci, onboard repositories to reusable @v1 workflows, and publish workflow updates in airfire-cicd."
+description: "Install and run run-local-ci, onboard repositories to reusable @v1.6.0 workflows, and publish immutable SemVer workflow releases in airfire-cicd."
 tags:
   - cicd
   - how-to
@@ -9,24 +9,24 @@ tags:
 
 # Onboarding Repositories, Local CI & Workflow Releases
 
-Use `run-local-ci` on your workstation to run the exact same quality gates as GitHub Actions before committing, and wire repositories to `pnwairfire/airfire-cicd@v1` via thin caller workflows.
+Use `run-local-ci` on your workstation to run the exact same quality gates as GitHub Actions before committing, and wire repositories to immutable SemVer tags on `pnwairfire/airfire-cicd` (currently `@v1.6.0`) via thin caller workflows.
 
 ## 1. Install and Update `run-local-ci`
 
-Requires Python 3.11+, Git, and Astral `uv` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Ensure `~/.local/bin` is on your `PATH`, then fetch the script from the floating `v1` tag using `gh`:
+Requires Python 3.11+, Git, and Astral `uv` (`curl -LsSf https://astral.sh/uv/install.sh | sh`). Ensure `~/.local/bin` is on your `PATH`, then fetch the script from `v1.6.0` (or `main`) using `gh`:
 
 ```bash
-gh api repos/pnwairfire/airfire-cicd/contents/scripts/run-local-ci?ref=v1 \
+gh api repos/pnwairfire/airfire-cicd/contents/scripts/run-local-ci?ref=v1.6.0 \
   -H "Accept: application/vnd.github.raw" > ~/.local/bin/run-local-ci
 chmod +x ~/.local/bin/run-local-ci
 run-local-ci --version
 ```
 
-Re-run the same `gh api` command anytime to pull the newest `v1` release. If you prefer `curl`:
+Re-run the same `gh api` command when upgrading to a newer SemVer release. If you prefer `curl`:
 
 ```bash
 curl -fsSL -H "Authorization: token $(gh auth token)" \
-  https://raw.githubusercontent.com/pnwairfire/airfire-cicd/v1/scripts/run-local-ci \
+  https://raw.githubusercontent.com/pnwairfire/airfire-cicd/v1.6.0/scripts/run-local-ci \
   -o ~/.local/bin/run-local-ci
 chmod +x ~/.local/bin/run-local-ci
 ```
@@ -54,9 +54,9 @@ run-local-ci --validate-docs docs   # Validate docs/ frontmatter and hub READMEs
 | `-v, --verbose` | Streams full stdout and stderr for passing steps. |
 | `--version` | Prints the CLI version (`1.3.0`) and exits. |
 
-## 2. Onboard or Migrate a Repository to `@v1` Workflows
+## 2. Onboard or Migrate a Repository to Reusable Workflows
 
-1. **Add caller workflow(s) under `.github/workflows/`**: Replace ad-hoc lint/test scripts with calls to `reusable-*.yml@v1` (see [Reusable Workflows & IAM Trust Reference](./workflows-and-iam-reference.md) for all inputs and `examples/` templates). For private repositories, route jobs to the account-matching AWS CodeBuild runner (`codebuild-uw` or `codebuild-epa`) and check the repository under GitHub Organization Settings -> Installed GitHub Apps -> *AWS Connector for GitHub*:
+1. **Add caller workflow(s) under `.github/workflows/`**: Replace ad-hoc lint/test scripts with calls pinned to an explicit SemVer tag such as `reusable-*.yml@v1.6.0` (see [Reusable Workflows & IAM Trust Reference](./workflows-and-iam-reference.md) for all inputs and `examples/` templates). For private repositories, route jobs to the account-matching AWS CodeBuild runner (`codebuild-uw` or `codebuild-epa`) and check the repository under GitHub Organization Settings -> Installed GitHub Apps -> *AWS Connector for GitHub*:
    ```yaml
    name: Continuous Integration
 
@@ -72,13 +72,13 @@ run-local-ci --validate-docs docs   # Validate docs/ frontmatter and hub READMEs
 
    jobs:
      docs-ci:
-       uses: pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1
+       uses: pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1.6.0
        with:
          runs-on: "codebuild-epa"
          docs_path: "docs"
 
      python-ci:
-       uses: pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1
+       uses: pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1.6.0
        with:
          runs-on: "codebuild-epa"
          python-version: "3.12"
@@ -110,14 +110,11 @@ When modifying `.github/workflows/reusable-*.yml` or `scripts/run-local-ci` insi
    uv run pytest -v
    ./scripts/run-local-ci
    ```
-2. Merge the feature branch PR into `main`, then pull `main` locally and tag an immutable SemVer release before advancing the floating `v1` tag:
+2. Merge the feature branch PR into `main`, then pull `main` locally and cut a new immutable SemVer tag (never force-move existing tags):
    ```bash
    git checkout main && git pull origin main
-   git tag -a v1.5.0 -m "Release v1.5.0: allow pass-through explanation dirs and 3-field frontmatter"
-   git push origin v1.5.0
-
-   git tag -fa v1 -m "Advance v1 floating tag to v1.5.0"
-   git push origin v1 --force
+   git tag -a v1.6.0 -m "Release v1.6.0: allow pass-through explanation dirs and 3-field frontmatter"
+   git push origin v1.6.0
    ```
 
-If a release ever introduces a regression, point `v1` back to the prior point tag (`git tag -fa v1 v1.4.1 && git push origin v1 --force`) while fixing forward.
+Downstream repositories upgrade explicitly by bumping `@v1.5.0` -> `@v1.6.0` in their caller workflows, ensuring reproducible builds and eliminating floating-tag SHA ambiguity.

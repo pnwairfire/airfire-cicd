@@ -9,21 +9,21 @@ tags:
 
 # AirFire CI/CD Workflows & Engineering Standards
 
-`pnwairfire/airfire-cicd` hosts the reusable GitHub Actions workflows (`@v1`), the `run-local-ci` pre-commit CLI, and the Terraform configurations for our dual-account AWS CodeBuild runners across UW (`545607068190`) and EPA (`339712853872`).
+`pnwairfire/airfire-cicd` hosts the reusable GitHub Actions workflows (pinned by immutable SemVer tag, currently `@v1.6.0`), the `run-local-ci` pre-commit CLI, and the Terraform configurations for our dual-account AWS CodeBuild runners across UW (`545607068190`) and EPA (`339712853872`).
 
 | Guide | What It Covers |
 | :--- | :--- |
-| [Onboarding, Local CI & Workflow Releases](./onboarding-and-local-ci.md) | Installing `run-local-ci`, adding `.github/workflows/*.yml` callers, migrating repositories, and advancing the `@v1` tag. |
+| [Onboarding, Local CI & Workflow Releases](./onboarding-and-local-ci.md) | Installing `run-local-ci`, adding `.github/workflows/*.yml` callers, migrating repositories, and tagging immutable SemVer releases (`@v1.6.0`). |
 | [AWS OIDC, Environments & Secrets](./aws-oidc-and-environments.md) | Keyless IAM OIDC setup, `dev`/`staging`/`prod` deployment gates, concurrency locks, and `vars.*` vs AWS Secrets Manager. |
-| [Reusable Workflows & IAM Trust Reference](./workflows-and-iam-reference.md) | Input tables for all four `reusable-*.yml@v1` workflows, caller archetypes, IAM trust policy JSON, and numeric `pnwairfire` repo IDs. |
+| [Reusable Workflows & IAM Trust Reference](./workflows-and-iam-reference.md) | Input tables for all four `reusable-*.yml@v1.6.0` workflows, caller archetypes, IAM trust policy JSON, and numeric `pnwairfire` repo IDs. |
 | [Architecture Decision Records (ADRs)](./explanation/adr/README.md) | Decision log including [ADR-CICD-0001](./explanation/adr/ADR-CICD-0001-org-level-aws-codebuild-github-actions-runner.md) on ephemeral UW/EPA AWS CodeBuild runners. |
 
 ## Hub-and-Spoke Reusable Workflow Model
 
-Service repositories do not copy-paste standalone lint or test pipelines. Each repository keeps a thin caller workflow under `.github/workflows/` invoking `pnwairfire/airfire-cicd/.github/workflows/reusable-<type>.yml@v1`:
+Service repositories do not copy-paste standalone lint or test pipelines. Each repository keeps a thin caller workflow under `.github/workflows/` invoking an explicit immutable SemVer release (`pnwairfire/airfire-cicd/.github/workflows/reusable-<type>.yml@v1.6.0`):
 
 ```text
-pnwairfire/airfire-cicd (@v1)
+pnwairfire/airfire-cicd (@v1.6.0)
   |-- reusable-docs.yml       (frontmatter, hub checks, markdownlint-cli2)
   |-- reusable-python.yml     (uv, Python 3.12, ruff, ty, k6, pytest)
   |-- reusable-node.yml       (Node 20/22, npm/pnpm cache, lint, test, build)
@@ -32,7 +32,7 @@ pnwairfire/airfire-cicd (@v1)
 
 Caller templates live in `examples/` rather than `.github/workflows/` so example push triggers can never fire accidental builds inside `airfire-cicd`.
 
-Verified releases are tagged with immutable SemVer point tags (`v1.4.0`, `v1.5.0`), and the floating `v1` major tag is force-updated to the latest verified release. Downstream repositories pin `@v1` to pick up linter and runner updates automatically without opening N pull requests across the organization.
+Releases are tagged exclusively with immutable SemVer point tags (`v1.5.0`, `v1.6.0`). Downstream repositories pin explicit SemVer tags (`@v1.6.0`) rather than floating `@v1` aliases so workflow commit hashes never drift silently or behave inconsistently across GitHub Actions reruns.
 
 ## Team Operations & Pre-Commit Gate
 
@@ -62,7 +62,7 @@ Frontend SPAs (`fasm-v4`, `smoke-airnow-gov`, `outlook-viewer-v2`) use a two-pas
 Service repositories never hold SSH deploy keys or Personal Access Tokens with write access to `pnwairfire/knowledge-base`. Earlier push-on-merge scripts required privileged write secrets in every repo and hit push races when multiple PRs merged together.
 
 Instead, documentation flows one way via pull aggregation:
-1. Contributors edit Markdown inside each service repo's `docs/` directory and validate it on PRs with `reusable-docs.yml@v1`.
+1. Contributors edit Markdown inside each service repo's `docs/` directory and validate it on PRs with `reusable-docs.yml@v1.6.0`.
 2. `pnwairfire/knowledge-base/catalog.yaml` registers the 7 upstream documentation sources (`airfire-cicd`, `airfire-auth`, `airfire-observability`, `airfire-edge-infra`, `prefect-af-managed`, `tileserver-pwfsl`, and `fasm-v4`):
    ```yaml
    sources:

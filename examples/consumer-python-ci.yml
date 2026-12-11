@@ -4,7 +4,7 @@
 # Usage:
 # 1. Copy this file to '.github/workflows/ci.yml' in your repository.
 # 2. Adjust python-version or input flags as needed.
-# 3. Workflows are pinned to floating tag '@v1' for automatic non-breaking updates.
+# 3. Workflows are pinned to immutable SemVer tag '@v1.6.0' for deterministic builds.
 
 name: Continuous Integration & Quality Gates
 
@@ -25,7 +25,7 @@ permissions:
 jobs:
   docs-quality-gates:
     name: Documentation
-    uses: pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1
+    uses: pnwairfire/airfire-cicd/.github/workflows/reusable-docs.yml@v1.6.0
     with:
       docs_path: "docs"
       validate_frontmatter: true
@@ -33,7 +33,7 @@ jobs:
 
   python-quality-gates:
     name: Python Pipeline
-    uses: pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1
+    uses: pnwairfire/airfire-cicd/.github/workflows/reusable-python.yml@v1.6.0
     with:
       python-version: "3.12"
       run-ruff: true
