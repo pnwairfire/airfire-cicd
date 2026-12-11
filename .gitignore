@@ -8,6 +8,12 @@ skills-lock.json
 docs/superpowers/
 .plans/
 
+# Python & test caches
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
 # Terraform runtime artifacts
 **/.terraform/
 *.tfstate

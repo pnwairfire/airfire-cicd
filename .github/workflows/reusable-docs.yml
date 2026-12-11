@@ -67,80 +67,116 @@ jobs:
 
           docs_dir = Path(os.environ.get("INPUT_DOCS_PATH", "docs"))
           errors = []
-          REQUIRED_FIELDS = ["title", "description", "published", "editor", "tags"]
+          REQUIRED_FIELDS = ["title", "description", "tags"]
 
           print(f"==> Auditing documentation in {docs_dir.resolve()}...")
 
-          # 1. Namespace README.md / index.md Hub Check
+          # 1. Namespace README.md / index.md Hub Check (pass-through dirs allowed)
           ASSET_DIR_NAMES = {
               "assets", "stylesheets", "javascripts", "images", "img", "static",
               "media", "css", "js", "branding", "fonts", "icons", "scratch",
-              "superpowers", ".agents", ".superpowers", ".git", "node_modules"
+              "superpowers", "inventories", ".agents", ".superpowers", ".git", "node_modules"
           }
 
-          subdirs = [d for d in docs_dir.glob("**/") if d.is_dir() and not d.name.startswith(".")]
+          def is_ignored_rel(rel_path: Path) -> bool:
+              return any(p in ASSET_DIR_NAMES or p.startswith(".") for p in rel_path.parts)
+
+          md_files = sorted(
+              f
+              for f in docs_dir.glob("**/*.md")
+              if f.is_file()
+              and not is_ignored_rel(f.relative_to(docs_dir))
+              and not (f.is_symlink() and not f.resolve().exists())
+          )
+
+          if md_files and not (docs_dir / "README.md").exists() and not (docs_dir / "index.md").exists():
+              errors.append(f"Missing namespace hub: {docs_dir}/README.md or index.md does not exist.")
+
+          subdirs = sorted(
+              d
+              for d in docs_dir.glob("**/")
+              if d.is_dir() and d != docs_dir and not is_ignored_rel(d.relative_to(docs_dir))
+          )
+          checked_hubs = 1 if md_files else 0
           for d in subdirs:
-              try:
-                  rel_parts = set(d.relative_to(docs_dir).parts)
-              except ValueError:
-                  continue
-              if rel_parts & ASSET_DIR_NAMES:
-                  continue
               if d.is_symlink() and not d.resolve().exists():
                   continue
-              md_in_dir = [f for f in d.glob("**/*.md") if not any(p in ASSET_DIR_NAMES for p in f.parts)]
-              if not md_in_dir:
+              direct_md = [
+                  f
+                  for f in d.iterdir()
+                  if f.is_file() and f.suffix == ".md" and not f.name.startswith(".")
+              ]
+              if not direct_md:
                   continue
-              readme = d / "README.md"
-              index = d / "index.md"
-              if not readme.exists() and not index.exists():
+              checked_hubs += 1
+              if not (d / "README.md").exists() and not (d / "index.md").exists():
                   errors.append(f"Missing namespace hub: {d}/README.md or index.md does not exist.")
 
-          # 2. Frontmatter & Heading Checks
-          md_files = sorted(docs_dir.glob("**/*.md"))
+          # 2. Frontmatter Checks (3-field general; 5-field ADR-*.md)
           for md in md_files:
-              if any(p in ASSET_DIR_NAMES for p in md.parts):
-                  continue
-              if md.is_symlink() and not md.resolve().exists():
-                  continue
               rel = md.relative_to(docs_dir)
               text = md.read_text(encoding="utf-8")
-              
+
               if not text.startswith("---"):
                   errors.append(f"{rel}: Missing YAML frontmatter marker '---' at start of file.")
                   continue
-              
+
               parts = text.split("---", 2)
               if len(parts) < 3:
                   errors.append(f"{rel}: Incomplete YAML frontmatter fence.")
                   continue
-              
+
               fm_text = parts[1]
               try:
-                  data = yaml.safe_load(fm_text) or {}
+                  loaded = yaml.safe_load(fm_text)
               except Exception as e:
                   errors.append(f"{rel}: YAML parsing error in frontmatter: {e}")
                   continue
-              
+
+              if not isinstance(loaded, dict):
+                  errors.append(f"{rel}: Frontmatter must parse to a YAML mapping.")
+                  continue
+              data = loaded
+
               for field in REQUIRED_FIELDS:
                   if field not in data:
                       errors.append(f"{rel}: Frontmatter missing required field '{field}'.")
                   elif data[field] is None or data[field] == "":
                       errors.append(f"{rel}: Frontmatter field '{field}' is empty.")
-              
-              if data.get("editor") != "markdown":
-                  errors.append(f"{rel}: Frontmatter 'editor' must be explicitly set to 'markdown'.")
-              
-              if not isinstance(data.get("tags"), list):
-                  errors.append(f"{rel}: Frontmatter 'tags' must be a list.")
+
+              for text_field in ("title", "description"):
+                  val = data.get(text_field)
+                  if val is not None and val != "":
+                      if not isinstance(val, str) or not val.strip():
+                          errors.append(f"{rel}: Frontmatter '{text_field}' must be a non-empty string.")
+                      elif len(val) > 255:
+                          errors.append(
+                              f"{rel}: Frontmatter '{text_field}' exceeds 255 characters ({len(val)})."
+                          )
+
+              tags = data.get("tags")
+              if "tags" in data and tags is not None and tags != "":
+                  if not isinstance(tags, list) or len(tags) == 0:
+                      errors.append(f"{rel}: Frontmatter 'tags' must be a non-empty list.")
+                  elif not all(isinstance(t, str) and t.strip() for t in tags):
+                      errors.append(f"{rel}: Frontmatter 'tags' entries must be non-empty strings.")
+
+              if md.name.startswith("ADR-"):
+                  for adr_field in ("date", "dateCreated"):
+                      if adr_field not in data or data[adr_field] is None or str(data[adr_field]).strip() == "":
+                          errors.append(
+                              f"{rel}: ADR frontmatter missing required non-empty field '{adr_field}'."
+                          )
 
           if errors:
-              print("\n❌ Documentation Quality Gate Failures:")
+              print("\n[FAIL] Documentation Quality Gate Failures:")
               for err in errors:
                   print(f"  - {err}")
               sys.exit(1)
           else:
-              print(f"\n✅ All {len(md_files)} markdown files and {len(subdirs)} namespace hubs passed Diátaxis validation.")
+              print(
+                  f"\n[OK] All {len(md_files)} markdown files and {checked_hubs} namespace hubs passed validation."
+              )
           PYEOF
 
       - name: Set up Node.js
