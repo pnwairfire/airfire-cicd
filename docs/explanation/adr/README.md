@@ -1,18 +1,14 @@
 ---
-title: "Architecture Decision Records (ADR) Log"
+title: "CI/CD Architecture Decision Records (ADRs)"
 description: "Index of Architecture Decision Records for pnwairfire/airfire-cicd."
-published: true
-date: 2026-11-25T10:15:00.000Z
 tags:
   - airfire-cicd
   - explanation
   - adr
   - hub
-editor: markdown
-dateCreated: 2026-11-25T10:15:00.000Z
 ---
 
-# Architecture Decision Records (ADR) Log
+# CI/CD Architecture Decision Records (ADRs)
 
 | ADR | Date | Title | Status |
 | :--- | :--- | :--- | :--- |

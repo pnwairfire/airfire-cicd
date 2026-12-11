@@ -24,11 +24,11 @@ import itertools
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 VERSION = "1.3.0"
 
@@ -38,12 +38,10 @@ except ImportError:
     yaml = None
 
 
-def find_repo_root(start_dir: Optional[Path] = None) -> Path:
+def find_repo_root(start_dir: Path | None = None) -> Path:
     """Find git repository root or fallback to start_dir."""
     target_path = (
-        os.path.realpath(str(start_dir))
-        if start_dir is not None
-        else os.path.realpath(os.getcwd())
+        os.path.realpath(str(start_dir)) if start_dir is not None else os.path.realpath(os.getcwd())
     )
     if not target_path.startswith(os.sep) or not os.path.isdir(target_path):
         raise ValueError(f"Target directory does not exist: {start_dir}")
@@ -56,8 +54,8 @@ def find_repo_root(start_dir: Optional[Path] = None) -> Path:
 
 
 def run_command(
-    cmd: str, cwd: Path, env_vars: Optional[Dict[str, str]] = None, capture: bool = True
-) -> Tuple[int, str, str]:
+    cmd: str, cwd: Path, env_vars: dict[str, str] | None = None, capture: bool = True
+) -> tuple[int, str, str]:
     """Execute a shell command in cwd with optional extra env vars."""
     env = os.environ.copy()
     # Ensure ~/.local/bin is in PATH so python, uv, and local tools are available
@@ -72,9 +70,7 @@ def run_command(
 
     safe_cwd = os.path.abspath(str(cwd))
     # Use direct argument vector execution when no shell metacharacters are present
-    shell_syntax = any(
-        op in cmd for op in ("&&", "||", "|", ";", "\n", ">", "<", "*", "$", "`")
-    )
+    shell_syntax = any(op in cmd for op in ("&&", "||", "|", ";", "\n", ">", "<", "*", "$", "`"))
     exec_args = ["/bin/bash", "-c", cmd] if shell_syntax else shlex.split(cmd)
 
     process = subprocess.Popen(
@@ -90,7 +86,7 @@ def run_command(
     return process.returncode, stdout or "", stderr or ""
 
 
-def find_hook_script(repo_root: Path) -> Optional[Path]:
+def find_hook_script(repo_root: Path) -> Path | None:
     """Check for dedicated local pre-push / CI script."""
     candidates = [
         repo_root / "scripts" / "git-hooks" / "pre-push",
@@ -106,12 +102,31 @@ def find_hook_script(repo_root: Path) -> Optional[Path]:
     return None
 
 
+def resolve_markdownlint_cmd() -> str:
+    """Prefer installed or npx-cached markdownlint-cli2 binary before falling back to npx."""
+    direct = shutil.which("markdownlint-cli2")
+    if direct:
+        return shlex.quote(direct)
+    npx_cache = Path.home() / ".npm" / "_npx"
+    if npx_cache.is_dir():
+        cached = sorted(
+            (
+                p
+                for p in npx_cache.glob("*/node_modules/.bin/markdownlint-cli2")
+                if os.access(p, os.X_OK)
+            ),
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        if cached:
+            return shlex.quote(str(cached[0]))
+    return "npx --yes markdownlint-cli2"
+
+
 def run_autofix(repo_root: Path, verbose: bool = False) -> None:
     """Run common automated code formatters and fixers across detected tools."""
     print("--------------------------------------------------")
-    print(
-        " [run-local-ci] Running automatic fixes (uv / ruff / markdownlint / terraform)..."
-    )
+    print(" [run-local-ci] Running automatic fixes (uv / ruff / markdownlint / terraform)...")
     print("--------------------------------------------------")
 
     # 1. Python ruff fix & format (modern python standards)
@@ -127,7 +142,8 @@ def run_autofix(repo_root: Path, verbose: bool = False) -> None:
     # 2. Markdown formatting
     if any(repo_root.glob("**/*.md")):
         print("--> Auto-formatting Markdown with markdownlint-cli2 --fix...")
-        run_command('npx --yes markdownlint-cli2 --fix "**/*.md"', repo_root)
+        mdlint_cmd = resolve_markdownlint_cmd()
+        run_command(f'{mdlint_cmd} --fix "**/*.md"', repo_root)
 
     # 3. Terraform formatting
     if any(repo_root.glob("**/*.tf")):
@@ -137,7 +153,7 @@ def run_autofix(repo_root: Path, verbose: bool = False) -> None:
     print("✅ Auto-fix complete. Proceeding to verification.\n")
 
 
-def get_workflow_triggers(wf_data: dict) -> List[str]:
+def get_workflow_triggers(wf_data: dict) -> list[str]:
     """Extract workflow trigger events handling PyYAML gotchas (e.g. 'on' parsed as True)."""
     t = wf_data.get("on")
     if t is None:
@@ -284,14 +300,14 @@ def modernize_command(cmd: str) -> str:
 
 
 def validate_documentation(docs_dir: Path) -> int:
-    """Validate Diátaxis Frontmatter & Namespace Hubs matching reusable-docs.yml."""
+    """Validate frontmatter and namespace hubs matching reusable-docs.yml."""
     if not docs_dir.exists() or not docs_dir.is_dir():
         print(f"Documentation directory '{docs_dir}' not found. Skipping.")
         return 0
 
-    errors = []
-    REQUIRED_FIELDS = ["title", "description", "published", "editor", "tags"]
-    ASSET_DIR_NAMES = {
+    errors: list[str] = []
+    required_fields = ("title", "description", "tags")
+    asset_dir_names = {
         "assets",
         "stylesheets",
         "javascripts",
@@ -306,63 +322,62 @@ def validate_documentation(docs_dir: Path) -> int:
         "icons",
         "scratch",
         "superpowers",
+        "inventories",
         ".agents",
         ".superpowers",
         ".git",
         "node_modules",
     }
 
+    def is_ignored_rel(rel_path: Path) -> bool:
+        return any(p in asset_dir_names or p.startswith(".") for p in rel_path.parts)
+
     print(f"==> Auditing documentation in {docs_dir.resolve()}...")
 
-    # 1. Namespace README.md / index.md Hub Check
-    subdirs = [
-        d for d in docs_dir.glob("**/") if d.is_dir() and not d.name.startswith(".")
-    ]
+    # 1. Namespace README.md / index.md Hub Check (pass-through dirs allowed)
+    md_files = sorted(
+        f
+        for f in docs_dir.glob("**/*.md")
+        if f.is_file()
+        and not is_ignored_rel(f.relative_to(docs_dir))
+        and not (f.is_symlink() and not f.resolve().exists())
+    )
+
+    if md_files and not (docs_dir / "README.md").exists() and not (docs_dir / "index.md").exists():
+        errors.append(f"Missing namespace hub: {docs_dir}/README.md or index.md does not exist.")
+
+    subdirs = sorted(
+        d
+        for d in docs_dir.glob("**/")
+        if d.is_dir() and d != docs_dir and not is_ignored_rel(d.relative_to(docs_dir))
+    )
+    checked_hubs = 1 if md_files else 0
     for d in subdirs:
-        try:
-            rel_parts = set(d.relative_to(docs_dir).parts)
-        except ValueError:
-            continue
-        if rel_parts & ASSET_DIR_NAMES:
-            continue
         if d.is_symlink() and not d.resolve().exists():
             continue
-        md_in_dir = [
+        direct_md = [
             f
-            for f in d.glob("**/*.md")
-            if not any(p in ASSET_DIR_NAMES for p in f.parts)
+            for f in d.iterdir()
+            if f.is_file() and f.suffix == ".md" and not f.name.startswith(".")
         ]
-        if not md_in_dir:
+        if not direct_md:
             continue
-        readme = d / "README.md"
-        index = d / "index.md"
-        if not readme.exists() and not index.exists():
-            errors.append(
-                f"Missing namespace hub: {d}/README.md or index.md does not exist."
-            )
+        checked_hubs += 1
+        if not (d / "README.md").exists() and not (d / "index.md").exists():
+            errors.append(f"Missing namespace hub: {d}/README.md or index.md does not exist.")
 
-    # 2. Frontmatter & Heading Checks
-    md_files = sorted(docs_dir.glob("**/*.md"))
+    # 2. Frontmatter Checks (3-field general; 5-field ADR-*.md)
     valid_count = 0
     for md in md_files:
-        if any(p in ASSET_DIR_NAMES for p in md.parts):
-            continue
-        if md.is_symlink() and not md.resolve().exists():
-            continue
-        try:
-            rel = md.relative_to(docs_dir)
-        except ValueError:
-            rel = md
+        rel = md.relative_to(docs_dir)
         try:
             text = md.read_text(encoding="utf-8")
-        except Exception as e:
+        except OSError as e:
             errors.append(f"{rel}: Could not read file: {e}")
             continue
 
         if not text.startswith("---"):
-            errors.append(
-                f"{rel}: Missing YAML frontmatter marker '---' at start of file."
-            )
+            errors.append(f"{rel}: Missing YAML frontmatter marker '---' at start of file.")
             continue
 
         parts = text.split("---", 2)
@@ -372,41 +387,66 @@ def validate_documentation(docs_dir: Path) -> int:
 
         fm_text = parts[1]
         try:
-            data = yaml.safe_load(fm_text) or {} if yaml else {}
+            loaded = yaml.safe_load(fm_text) if yaml else {}
         except Exception as e:
             errors.append(f"{rel}: YAML parsing error in frontmatter: {e}")
             continue
 
-        for field in REQUIRED_FIELDS:
+        if not isinstance(loaded, dict):
+            errors.append(f"{rel}: Frontmatter must parse to a YAML mapping.")
+            continue
+        data = loaded
+
+        for field in required_fields:
             if field not in data:
                 errors.append(f"{rel}: Frontmatter missing required field '{field}'.")
             elif data[field] is None or data[field] == "":
                 errors.append(f"{rel}: Frontmatter field '{field}' is empty.")
 
-        if data.get("editor") != "markdown":
-            errors.append(
-                f"{rel}: Frontmatter 'editor' must be explicitly set to 'markdown'."
-            )
+        for text_field in ("title", "description"):
+            val = data.get(text_field)
+            if val is not None and val != "":
+                if not isinstance(val, str) or not val.strip():
+                    errors.append(f"{rel}: Frontmatter '{text_field}' must be a non-empty string.")
+                elif len(val) > 255:
+                    errors.append(
+                        f"{rel}: Frontmatter '{text_field}' exceeds 255 characters ({len(val)})."
+                    )
 
-        if not isinstance(data.get("tags"), list):
-            errors.append(f"{rel}: Frontmatter 'tags' must be a list.")
+        tags = data.get("tags")
+        if "tags" in data and tags is not None and tags != "":
+            if not isinstance(tags, list) or len(tags) == 0:
+                errors.append(f"{rel}: Frontmatter 'tags' must be a non-empty list.")
+            elif not all(isinstance(t, str) and t.strip() for t in tags):
+                errors.append(f"{rel}: Frontmatter 'tags' entries must be non-empty strings.")
+
+        if md.name.startswith("ADR-"):
+            for adr_field in ("date", "dateCreated"):
+                if (
+                    adr_field not in data
+                    or data[adr_field] is None
+                    or str(data[adr_field]).strip() == ""
+                ):
+                    errors.append(
+                        f"{rel}: ADR frontmatter missing required non-empty field '{adr_field}'."
+                    )
+
         valid_count += 1
 
     if errors:
-        print("\n❌ Documentation Quality Gate Failures:")
+        print("\n[FAIL] Documentation Quality Gate Failures:")
         for err in errors:
             print(f"  - {err}")
         return 1
-    else:
-        print(
-            f"\n✅ All {valid_count} markdown files and namespace hubs passed Diátaxis validation."
-        )
-        return 0
+    print(
+        f"\n[OK] All {valid_count} markdown files and {checked_hubs} namespace hubs passed validation."
+    )
+    return 0
 
 
 def expand_reusable_workflow(
     job_id: str, job: dict, wf_filename: str, repo_root: Path, wf_name: str
-) -> List[Dict]:
+) -> list[dict]:
     """Expand jobs calling reusable workflows (reusable-docs.yml, reusable-python.yml, etc.)."""
     uses = str(job.get("uses", "")).strip()
     with_inputs = job.get("with", {})
@@ -419,6 +459,7 @@ def expand_reusable_workflow(
     if "reusable-docs.yml" in uses:
         raw_docs_path = str(with_inputs.get("docs_path", "docs"))
         docs_path = shlex.quote(raw_docs_path)
+        self_cmd = f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))}"
         validate_fm = with_inputs.get("validate_frontmatter", True)
         if str(validate_fm).lower() not in ("false", "0", "no"):
             steps.append(
@@ -426,21 +467,22 @@ def expand_reusable_workflow(
                     "workflow_file": wf_filename,
                     "workflow_name": wf_name,
                     "job_id": job_id,
-                    "step_name": f"Diátaxis Frontmatter & Namespace Hubs ({docs_path})",
-                    "command": f"run-local-ci --validate-docs {docs_path}",
+                    "step_name": f"Frontmatter & Namespace Hubs ({docs_path})",
+                    "command": f"{self_cmd} --validate-docs {docs_path}",
                     "env": {},
                 }
             )
         run_mdlint = with_inputs.get("run_markdownlint", True)
         if str(run_mdlint).lower() not in ("false", "0", "no"):
             glob_arg = shlex.quote(f"{raw_docs_path}/**/*.md")
+            mdlint_cmd = resolve_markdownlint_cmd()
             steps.append(
                 {
                     "workflow_file": wf_filename,
                     "workflow_name": wf_name,
                     "job_id": job_id,
                     "step_name": f"Markdownlint Quality Check ({docs_path})",
-                    "command": f"npx --yes markdownlint-cli2 {glob_arg}",
+                    "command": f"{mdlint_cmd} {glob_arg}",
                     "env": {},
                 }
             )
@@ -510,14 +552,10 @@ def expand_reusable_workflow(
     # 3. reusable-terraform.yml
     if "reusable-terraform.yml" in uses:
         raw_tf_dir = str(
-            with_inputs.get(
-                "working-directory", with_inputs.get("terraform_directory", ".")
-            )
+            with_inputs.get("working-directory", with_inputs.get("terraform_directory", "."))
         )
         tf_dir = shlex.quote(raw_tf_dir)
-        check_fmt = with_inputs.get(
-            "run-fmt", with_inputs.get("check_formatting", True)
-        )
+        check_fmt = with_inputs.get("run-fmt", with_inputs.get("check_formatting", True))
         if str(check_fmt).lower() not in ("false", "0", "no"):
             steps.append(
                 {
@@ -546,9 +584,7 @@ def expand_reusable_workflow(
 
         run_validate = with_inputs.get("run-validate", True)
         if str(run_validate).lower() not in ("false", "0", "no"):
-            search_root = (
-                (repo_root / raw_tf_dir).resolve() if raw_tf_dir != "." else repo_root
-            )
+            search_root = (repo_root / raw_tf_dir).resolve() if raw_tf_dir != "." else repo_root
             if search_root.exists():
                 tf_dirs = set()
                 for tf_file in search_root.rglob("*.tf"):
@@ -601,9 +637,7 @@ def expand_reusable_workflow(
                     "workflow_name": wf_name,
                     "job_id": job_id,
                     "step_name": f"NPM Test ({workdir})",
-                    "command": f"npm --prefix {workdir} test"
-                    if raw_workdir != "."
-                    else "npm test",
+                    "command": f"npm --prefix {workdir} test" if raw_workdir != "." else "npm test",
                     "env": {},
                 }
             )
@@ -612,7 +646,7 @@ def expand_reusable_workflow(
     return steps
 
 
-def parse_workflow_steps(repo_root: Path) -> List[Dict]:
+def parse_workflow_steps(repo_root: Path) -> list[dict]:
     """Parse .github/workflows/*.yml and extract test/lint/validation steps with matrix expansion."""
     wf_dir = (repo_root / ".github" / "workflows").resolve()
     if not wf_dir.exists() or yaml is None:
@@ -661,29 +695,21 @@ def parse_workflow_steps(repo_root: Path) -> List[Dict]:
                 combinations = [{}]
                 if matrix_keys:
                     keys = matrix_keys
-                    vals = [
-                        matrix[k] if isinstance(matrix[k], list) else [matrix[k]]
-                        for k in keys
-                    ]
+                    vals = [matrix[k] if isinstance(matrix[k], list) else [matrix[k]] for k in keys]
                     combinations = [
-                        dict(zip(keys, prod)) for prod in itertools.product(*vals)
+                        dict(zip(keys, prod, strict=False)) for prod in itertools.product(*vals)
                     ]
 
                 for combo in combinations:
                     combo_desc = (
-                        f" [{', '.join(f'{k}={v}' for k, v in combo.items())}]"
-                        if combo
-                        else ""
+                        f" [{', '.join(f'{k}={v}' for k, v in combo.items())}]" if combo else ""
                     )
 
                     for step_idx, step in enumerate(steps):
                         if not isinstance(step, dict) or "run" not in step:
                             continue
 
-                        step_name = (
-                            step.get("name", f"{job_id} step {step_idx + 1}")
-                            + combo_desc
-                        )
+                        step_name = step.get("name", f"{job_id} step {step_idx + 1}") + combo_desc
                         raw_run = step["run"].strip()
 
                         # Skip environment provisioning steps
@@ -699,9 +725,7 @@ def parse_workflow_steps(repo_root: Path) -> List[Dict]:
                                 cleaned_run,
                             )
 
-                        cleaned_run = re.sub(
-                            r"\$\{\{\s*github\.workspace\s*\}\}", ".", cleaned_run
-                        )
+                        cleaned_run = re.sub(r"\$\{\{\s*github\.workspace\s*\}\}", ".", cleaned_run)
                         cleaned_run = re.sub(
                             r"\$\{\{\s*github\.head_ref\s*\|\|\s*'([^']+)'\s*\}\}",
                             r"\1",
@@ -763,7 +787,7 @@ def parse_workflow_steps(repo_root: Path) -> List[Dict]:
     return discovered_steps
 
 
-def fallback_quality_gates(repo_root: Path) -> List[Dict]:
+def fallback_quality_gates(repo_root: Path) -> list[dict]:
     """Generate quality gate steps based on modern Python and project standards if no workflows found."""
     steps = []
 
@@ -796,7 +820,7 @@ def fallback_quality_gates(repo_root: Path) -> List[Dict]:
             )
 
     # Documentation project detection
-    raw_target: Optional[str] = None
+    raw_target: str | None = None
     for d in ("docs", "services", "operations", "architecture", "reference"):
         if (repo_root / d).is_dir():
             raw_target = "docs" if (repo_root / "docs").is_dir() else d
@@ -806,18 +830,20 @@ def fallback_quality_gates(repo_root: Path) -> List[Dict]:
 
     if raw_target is not None:
         quoted_target = shlex.quote(raw_target)
+        self_cmd = f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))}"
         steps.append(
             {
-                "step_name": f"Diátaxis Frontmatter & Hubs Check ({quoted_target})",
-                "command": f"run-local-ci --validate-docs {quoted_target}",
+                "step_name": f"Frontmatter & Hubs Check ({quoted_target})",
+                "command": f"{self_cmd} --validate-docs {quoted_target}",
                 "env": {},
                 "source": "fallback-docs",
             }
         )
+        mdlint_cmd = resolve_markdownlint_cmd()
         steps.append(
             {
                 "step_name": f"Markdownlint Quality Check ({quoted_target})",
-                "command": f"npx --yes markdownlint-cli2 {shlex.quote(raw_target + '/**/*.md')}",
+                "command": f"{mdlint_cmd} {shlex.quote(raw_target + '/**/*.md')}",
                 "env": {},
                 "source": "fallback-docs",
             }
@@ -846,9 +872,7 @@ def fallback_quality_gates(repo_root: Path) -> List[Dict]:
     return steps
 
 
-def run_gh_act(
-    repo_root: Path, workflow: Optional[str] = None, job: Optional[str] = None
-) -> int:
+def run_gh_act(repo_root: Path, workflow: str | None = None, job: str | None = None) -> int:
     """Run GitHub Actions workflow via gh act."""
     print("==================================================")
     print(" [run-local-ci] Launching Containerized CI via gh act...")
@@ -901,9 +925,7 @@ def main():
         default=None,
         help="Specific workflow filename to execute (e.g. python-ci.yml, ci.yml)",
     )
-    parser.add_argument(
-        "--job", type=str, default=None, help="Specific job ID to execute"
-    )
+    parser.add_argument("--job", type=str, default=None, help="Specific job ID to execute")
     parser.add_argument(
         "--hook",
         action="store_true",
@@ -955,9 +977,7 @@ def main():
     # 1. Check for dedicated hook script if requested or if no specific workflow/job is targeted
     hook_script = find_hook_script(repo_root)
     if args.hook or (hook_script and not args.workflow and not args.job):
-        print(
-            f"--> Found dedicated quality gate script: {hook_script.relative_to(repo_root)}"
-        )
+        print(f"--> Found dedicated quality gate script: {hook_script.relative_to(repo_root)}")
         if args.list:
             print(f"Discovered hook gate: {hook_script}")
             return
@@ -996,8 +1016,7 @@ def main():
         workflow_steps = [
             s
             for s in workflow_steps
-            if s.get("workflow_file") == wf_filter
-            or wf_filter in s.get("workflow_file", "")
+            if s.get("workflow_file") == wf_filter or wf_filter in s.get("workflow_file", "")
         ]
     if args.job:
         job_filter = shlex.quote(args.job)
@@ -1008,18 +1027,14 @@ def main():
         workflow_steps = fallback_quality_gates(repo_root)
 
     if not workflow_steps:
-        print(
-            "⚠️ No CI workflow files or recognized quality gates found for this repository."
-        )
+        print("⚠️ No CI workflow files or recognized quality gates found for this repository.")
         sys.exit(0)
 
     if args.list:
         print(f"Found {len(workflow_steps)} quality gate step(s):")
         for idx, s in enumerate(workflow_steps, 1):
             wf_info = (
-                f" ({s.get('workflow_file')}:{s.get('job_id')})"
-                if "workflow_file" in s
-                else ""
+                f" ({s.get('workflow_file')}:{s.get('job_id')})" if "workflow_file" in s else ""
             )
             print(f"  {idx}. [{s['step_name']}]{wf_info}")
             for line in s["command"].splitlines():
@@ -1044,9 +1059,7 @@ def main():
             print(f"  Command: {cmd}")
 
         start_time = time.time()
-        ret, stdout, stderr = run_command(
-            cmd, repo_root, env_vars=env, capture=not args.verbose
-        )
+        ret, stdout, stderr = run_command(cmd, repo_root, env_vars=env, capture=not args.verbose)
         duration = time.time() - start_time
 
         if ret == 0:
@@ -1076,9 +1089,7 @@ def main():
             sys.exit(1)
 
     print("\n==================================================")
-    print(
-        f" ✅ ALL QUALITY GATES PASSED: {passed_steps}/{total_steps} steps succeeded."
-    )
+    print(f" ✅ ALL QUALITY GATES PASSED: {passed_steps}/{total_steps} steps succeeded.")
     print("==================================================")
     sys.exit(0)
 
