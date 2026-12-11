@@ -107,7 +107,11 @@ jobs:
         run: |
           if uv run which ty > /dev/null 2>&1; then
             echo "==> Running ty check..."
-            uv run ty check src/
+            if [ -d "src" ]; then
+              uv run ty check src/
+            else
+              uv run ty check .
+            fi
           else
             echo "==> ty not found in environment; skipping."
           fi

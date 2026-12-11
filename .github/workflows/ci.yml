@@ -1,0 +1,41 @@
+name: "Continuous Integration & Self-Validation"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  docs-quality-gates:
+    name: "Documentation Quality Gates"
+    uses: ./.github/workflows/reusable-docs.yml
+    with:
+      docs_path: "docs"
+      runs-on: "ubuntu-latest"
+
+  python-quality-gates:
+    name: "Python Validator & CLI Tests"
+    uses: ./.github/workflows/reusable-python.yml
+    with:
+      python-version: "3.12"
+      run-ruff: true
+      run-ty: true
+      run-tests: true
+      pytest-args: "-v"
+      runs-on: "ubuntu-latest"
+
+  terraform-quality-gates:
+    name: "Terraform Example Format Check"
+    uses: ./.github/workflows/reusable-terraform.yml
+    with:
+      working-directory: "terraform"
+      run-fmt: true
+      run-validate: false
+      run-tflint: false
+      runs-on: "ubuntu-latest"

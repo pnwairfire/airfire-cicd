@@ -521,18 +521,17 @@ def expand_reusable_workflow(
         run_ty = with_inputs.get("run-ty", False)
         if str(run_ty).lower() in ("true", "1", "yes"):
             raw_src_dir = f"{raw_workdir}/src" if raw_workdir != "." else "src"
-            src_dir = shlex.quote(raw_src_dir)
-            if (repo_root / raw_src_dir).exists():
-                steps.append(
-                    {
-                        "workflow_file": wf_filename,
-                        "workflow_name": wf_name,
-                        "job_id": job_id,
-                        "step_name": f"Static Type Check (ty) ({workdir})",
-                        "command": f"uv run ty check {src_dir}",
-                        "env": {},
-                    }
-                )
+            ty_target = shlex.quote(raw_src_dir) if (repo_root / raw_src_dir).exists() else workdir
+            steps.append(
+                {
+                    "workflow_file": wf_filename,
+                    "workflow_name": wf_name,
+                    "job_id": job_id,
+                    "step_name": f"Static Type Check (ty) ({ty_target})",
+                    "command": f"uv run ty check {ty_target}",
+                    "env": {},
+                }
+            )
         if str(run_tests).lower() not in ("false", "0", "no"):
             raw_test_dir = f"{raw_workdir}/tests" if raw_workdir != "." else "tests"
             test_dir = shlex.quote(raw_test_dir)
