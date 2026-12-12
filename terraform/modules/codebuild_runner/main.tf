@@ -1,6 +1,16 @@
 data "aws_region" "current" {}
 
+moved {
+  from = aws_codeconnections_connection.github
+  to   = aws_codeconnections_connection.github[0]
+}
+
+locals {
+  connection_arn = var.existing_connection_arn != "" ? var.existing_connection_arn : aws_codeconnections_connection.github[0].arn
+}
+
 resource "aws_codeconnections_connection" "github" {
+  count         = var.existing_connection_arn == "" ? 1 : 0
   name          = var.connection_name
   provider_type = "GitHub"
 }
@@ -51,7 +61,7 @@ data "aws_iam_policy_document" "codebuild_runner" {
       "codestar-connections:GetConnection",
     ]
     resources = [
-      aws_codeconnections_connection.github.arn,
+      local.connection_arn,
     ]
   }
 
@@ -63,7 +73,7 @@ data "aws_iam_policy_document" "codebuild_runner" {
       "codestar-connections:UseConnection",
     ]
     resources = [
-      aws_codeconnections_connection.github.arn,
+      local.connection_arn,
     ]
     condition {
       test     = "StringLike"
@@ -94,7 +104,7 @@ resource "aws_codebuild_project" "github_runner" {
     compute_type                = var.compute_type
     host_kernel                 = var.host_kernel
     image                       = var.build_image
-    type                        = "LINUX_CONTAINER"
+    type                        = var.environment_type
     image_pull_credentials_type = "CODEBUILD"
     privileged_mode             = true
   }
@@ -113,7 +123,7 @@ resource "aws_codebuild_project" "github_runner" {
 
     auth {
       type     = "CODECONNECTIONS"
-      resource = aws_codeconnections_connection.github.arn
+      resource = local.connection_arn
     }
   }
 
