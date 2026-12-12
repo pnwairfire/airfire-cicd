@@ -1,13 +1,19 @@
-variable "aws_region" {
-  description = "AWS region for the UW CodeBuild GitHub Actions runner."
+variable "arm64_project_name" {
+  description = "AWS CodeBuild project name for UW-account ARM64 Graviton GitHub Actions runners."
   type        = string
-  default     = "us-west-2"
+  default     = "pnwairfire-uw-gh-runner-arm64"
 }
 
 variable "aws_profile" {
   description = "AWS CLI profile for local runs. Set to empty string in OIDC/CI environments."
   type        = string
   default     = "uw"
+}
+
+variable "aws_region" {
+  description = "AWS region for the UW CodeBuild GitHub Actions runner."
+  type        = string
+  default     = "us-west-2"
 }
 
 variable "github_org" {

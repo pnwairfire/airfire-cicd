@@ -1,11 +1,11 @@
 output "codeconnection_arn" {
   description = "ARN of the AWS CodeConnections GitHub connection."
-  value       = aws_codeconnections_connection.github.arn
+  value       = local.connection_arn
 }
 
 output "codeconnection_status" {
   description = "Current status of the AWS CodeConnections GitHub connection."
-  value       = aws_codeconnections_connection.github.connection_status
+  value       = var.existing_connection_arn != "" ? "REUSED" : aws_codeconnections_connection.github[0].connection_status
 }
 
 output "codeconnection_console_url" {
