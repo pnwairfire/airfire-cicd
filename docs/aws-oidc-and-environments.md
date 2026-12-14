@@ -38,10 +38,10 @@ To onboard a new deployment role for a repository:
      cancel-in-progress: false
 
    steps:
-     - uses: actions/checkout@v4
+     - uses: actions/checkout@v7
 
      - name: Configure AWS Credentials (OIDC)
-       uses: aws-actions/configure-aws-credentials@v4
+       uses: aws-actions/configure-aws-credentials@v6
        with:
          role-to-assume: ${{ vars.AWS_ROLE_TO_ASSUME }}
          aws-region: ${{ vars.AWS_REGION || 'us-west-2' }}
