@@ -33,11 +33,11 @@ jobs:
     runs-on: ${{ inputs.runs-on == 'codebuild-epa' && format('codebuild-pnwairfire-epa-gh-runner-{0}-{1}', github.run_id, github.run_attempt) || ((inputs.runs-on == 'codebuild-uw' || inputs.runs-on == 'codebuild') && format('codebuild-pnwairfire-uw-gh-runner-{0}-{1}', github.run_id, github.run_attempt) || inputs.runs-on) }}
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
         if: ${{ inputs.validate_frontmatter }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -181,7 +181,7 @@ jobs:
 
       - name: Set up Node.js
         if: ${{ inputs.run_markdownlint }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "20"
 
