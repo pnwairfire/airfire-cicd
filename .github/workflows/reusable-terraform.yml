@@ -68,6 +68,8 @@ jobs:
       - name: TFLint Check
         if: ${{ inputs.run-tflint }}
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           tflint --init
           tflint --recursive
